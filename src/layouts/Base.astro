@@ -10,7 +10,8 @@ const name = 'Excel tools by Dattatray', url = new URL(Astro.url.pathname, Astro
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{`${title} | ${name}`}</title><meta name="description" content={description}>
     {noindex ? <meta name="robots" content="noindex"> : <link rel="canonical" href={url}>}
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="/favicon.png" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    {Astro.url.pathname === '/' && <script is:inline type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebSite', name: name, url: Astro.site })} />}
     <meta property="og:type" content="website"><meta property="og:site_name" content={name}><meta property="og:title" content={title}><meta property="og:description" content={description}><meta property="og:url" content={url}>
     <meta property="og:image" content={new URL('/cover.jpg', Astro.site)}><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Three small sheets joining into one"><meta name="twitter:card" content="summary_large_image">
   </head>
