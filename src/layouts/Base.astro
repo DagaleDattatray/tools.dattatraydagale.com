@@ -1,0 +1,27 @@
+---
+import '@fontsource-variable/onest/index.css';
+import '../styles/global.css';
+const { title, description, noindex } = Astro.props;
+const name = 'Excel tools by Dattatray', url = new URL(Astro.url.pathname, Astro.site);
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{`${title} | ${name}`}</title><meta name="description" content={description}>
+    {noindex ? <meta name="robots" content="noindex"> : <link rel="canonical" href={url}>}
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <meta property="og:type" content="website"><meta property="og:site_name" content={name}><meta property="og:title" content={title}><meta property="og:description" content={description}><meta property="og:url" content={url}>
+    <meta property="og:image" content={new URL('/cover.jpg', Astro.site)}><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Three small sheets joining into one"><meta name="twitter:card" content="summary_large_image">
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="bar"><div class="wrap"><a href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" /><path d="M8 10h16M8 16h16M8 22h16M14 8v16" /></svg>Excel tools <span>by Dattatray</span></a></div></header>
+    <main id="main"><slot /></main>
+    <footer class="wrap"><span>Made by <a href="https://dattatraydagale.com/">Dattatray Dagale</a></span><span>Free, with no sign-up. Your files stay on your device.</span></footer>
+  </body>
+</html>
+<style>
+  .bar a { display: inline-flex; align-items: center; gap: .35em; min-height: 68px; font-size: 19px; font-weight: 700; text-decoration: none; } .bar a:hover { color: var(--blue); } .bar span { font-weight: 500; color: var(--soft); } svg { width: 30px; margin-right: 5px; } rect { fill: var(--blue); } path { stroke: #fff; stroke-width: 2.4; stroke-linecap: round; }
+  footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 28px; padding-block: 32px; color: var(--soft); font-size: 15px; } footer a { text-underline-offset: 4px; }
+</style>

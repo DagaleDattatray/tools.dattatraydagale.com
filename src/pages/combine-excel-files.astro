@@ -1,0 +1,152 @@
+---
+import Base from '../layouts/Base.astro';
+const questions = [
+  ['Are my files uploaded anywhere?', 'No. They are opened and joined by your own browser. Once this page has loaded, the tool works even with the internet switched off.'],
+  ['Which files can I use?', 'Excel files (.xlsx, .xlsm and .xls) and CSV files. You can mix them. Files with a password need the password removed first.'],
+  ['What if the columns are in a different order?', "That's fine. Columns are matched by their heading, not their position. If two files use different names for the same thing, such as Qty and Quantity, you can join them in step 2."],
+  ['What happens to formulas and colours?', "You get the result of each formula, not the formula itself. Number and date formats are kept. Colours, charts and merged cells aren't."],
+  ['Does it remove anything?', 'Only blank rows, and total rows if you ask it to. Hidden and filtered rows are included. Repeated rows are kept.'],
+  ['Why are dates from my CSV file saved as text?', "A CSV file doesn't say whether 03/11 is 3 November or 11 March. Guessing could change your data without you noticing, so the date is kept exactly as written."],
+];
+---
+<Base title="Combine Excel files into one" description="Join many Excel or CSV files into one sheet, free. Columns are matched by heading, and your files never leave your device.">
+  <div class="wrap">
+    <header><h1>Combine Excel files</h1><p>Join many files into one sheet. Columns are matched by their heading, even if the order is different.</p></header>
+    <div class="drop" id="drop"><label><input type="file" id="pick" multiple accept=".xlsx,.xlsm,.xls,.csv"><span class="btn">Choose files</span></label><p class="or">or drop them here. They stay on your device.</p><button class="plain" type="button" id="try">Try it with three sample files</button></div>
+    <noscript><p>This tool needs JavaScript, because the work happens in your browser.</p></noscript>
+    <div id="bad" role="alert"></div><p id="say" role="status"></p>
+    <div id="work" hidden>
+      <section><div class="head"><h2>1. Check your files</h2><button class="plain" type="button" id="clear">Start again</button></div><div id="files"></div></section>
+      <section id="match"><h2>2. Join columns with different names</h2><p>These headings aren't in every file. If one is the same as another, join them. If not, leave it.</p><div id="columns"></div></section>
+      <section class="end"><h2><span id="num">3</span>. Download</h2><p id="count"></p><div id="notes"></div>
+        <div class="opts"><label><input type="checkbox" id="addFile" checked> Add a column that says which file each row came from</label><label id="totals" hidden><input type="checkbox" id="skipTotals"> <span></span></label></div>
+        <div class="view" tabindex="0" role="region" aria-label="Preview of the combined sheet"><table><thead></thead><tbody></tbody></table></div><p class="fine">A preview of the first rows from each file.</p>
+        <button class="btn" type="button" id="save">Download Combined.xlsx</button></section>
+    </div>
+    <section class="faq"><h2>Good to know</h2>{questions.map(([q, a]) => <div><h3>{q}</h3><p>{a}</p></div>)}</section>
+    <aside><div><h2>Files too messy for a tool?</h2><p>I clean up and combine difficult files as a service.</p></div><a class="btn" href="https://dattatraydagale.com/services/">See how it works</a></aside>
+  </div>
+</Base>
+<script>
+  type Sheet = { name: string; head: number; hidden: boolean; on: boolean; lost: number; zeros: number; lines: number };
+  type Item = { key: number; name: string; size: number; sheets: Sheet[] };
+  type Column = { key: string; name: string; in: number[] };
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  // Everything shown from a file goes in as plain text, never as HTML.
+  const make = (tag: string, props: Record<string, any> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const many = (n: number, one: string, more = one + 's') => `${n.toLocaleString('en-IN')} ${n === 1 ? one : more}`;
+  const worker = new Worker(new URL('../lib/worker.js', import.meta.url), { type: 'module' }), waiting = new Map<number, { yes: (v: any) => void; no: (e: Error) => void }>();
+  let calls = 0, turn = 0, busy = false, items: Item[] = [], same: Record<string, string> = {};
+  worker.onmessage = ({ data }) => { const w = waiting.get(data.id)!; waiting.delete(data.id); data.no ? w.no(new Error(data.no)) : w.yes(data.ok); };
+  worker.onerror = () => { waiting.forEach(w => w.no(new Error('Something went wrong. Reload the page and try again.'))); waiting.clear(); };
+  const ask = (job: string, data = {}) => new Promise<any>((yes, no) => { waiting.set(++calls, { yes, no }); worker.postMessage({ id: calls, job, ...data }); });
+  const say = (text: string) => { $('say').textContent = text; };
+
+  async function add(list: File[], sort = true) {
+    if (busy || !list.length) return;
+    busy = true; $('bad').replaceChildren();
+    const bad = (name: string, why: string) => $('bad').append(make('p', {}, make('b', { textContent: name + ': ' }), why));
+    if (sort) list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    for (const [i, file] of list.entries()) {
+      if (items.some(x => x.name === file.name && x.size === file.size)) { bad(file.name, 'This file is already in the list.'); continue; }
+      say(`Reading ${i + 1} of ${list.length}: ${file.name}`);
+      try { items.push({ ...(await ask('add', { name: file.name, file })), size: file.size }); } catch (e) { bad(file.name, (e as Error).message); }
+    }
+    say(''); busy = false; await draw();
+  }
+
+  async function draw() {
+    const mine = ++turn;
+    $('work').hidden = !items.length; $('drop').classList.toggle('small', !!items.length);
+    if (!items.length) return;
+    const parts = items.flatMap(f => f.sheets.map((s, i) => ({ key: f.key, sheet: i, head: s.head, on: s.on, file: f, s }))).filter(p => p.on);
+    const r = await ask('combine', { parts: parts.map(({ key, sheet, head }) => ({ key, sheet, head })), options: { same: { ...same }, addFile: $<HTMLInputElement>('addFile').checked, skipTotals: $<HTMLInputElement>('skipTotals').checked } });
+    if (mine !== turn) return; // a newer change is already on its way
+    same = r.same;
+    const focus = document.activeElement?.id;
+    drawFiles(parts, r); drawColumns(parts, r); drawEnd(parts, r);
+    if (focus) $(focus)?.focus();
+  }
+
+  function drawFiles(parts: any[], r: any) {
+    $('files').replaceChildren(...items.map(f => {
+      const remove = make('button', { className: 'plain', type: 'button', id: `remove-${f.key}`, textContent: 'Remove' }); remove.setAttribute('aria-label', `Remove ${f.name}`);
+      remove.onclick = async () => { items = items.filter(x => x !== f); await ask('drop', { key: f.key }); await draw(); ($('files').querySelector('button') ?? $('pick')).focus(); };
+      return make('div', { className: 'file' }, make('div', { className: 'head' }, make('h3', { textContent: f.name }), remove), ...f.sheets.map((s, i) => {
+        const at = parts.findIndex(p => p.file === f && p.sheet === i), id = `${f.key}-${i}`;
+        const on = make('input', { type: 'checkbox', checked: s.on, id: `on-${id}`, onchange: (e: any) => { s.on = e.target.checked; draw(); } });
+        const head = make('input', { type: 'number', min: 1, max: s.lines, value: s.head + 1, id: `head-${id}`, disabled: !s.on, onchange: (e: any) => { s.head = Math.min(s.lines, Math.max(1, Math.round(+e.target.value) || 1)) - 1; draw(); } });
+        return make('div', { className: 'sheet' }, f.sheets.length > 1 ? make('label', {}, on, ` ${s.name}${s.hidden ? ' (hidden sheet)' : ''}`) : make('span', { textContent: at < 0 ? '' : many(r.counts[at], 'row') }),
+          ...(f.sheets.length > 1 ? [make('span', { textContent: at < 0 ? 'Left out' : many(r.counts[at], 'row') })] : []), make('label', {}, 'Headings are in row ', head));
+      }));
+    }));
+  }
+
+  function drawColumns(parts: any[], r: any) {
+    const part = (r.all as Column[]).filter(c => c.in.length < parts.length), taken = new Map((r.all as Column[]).map(c => [c.key, new Set(c.in)]));
+    Object.entries(same).forEach(([from, into]) => (r.all as Column[]).find(c => c.key === from)!.in.forEach(i => taken.get(into)!.add(i)));
+    const rows = part.map((c, n) => {
+      if (Object.values(same).includes(c.key)) return;
+      const fits = (r.all as Column[]).filter(o => o !== c && !same[o.key] && (same[c.key] === o.key || !c.in.some(i => taken.get(o.key)!.has(i))));
+      if (!fits.length) return;
+      const pick = make('select', { id: `same-${n}`, onchange: (e: any) => { delete same[c.key]; if (e.target.value) same[c.key] = e.target.value; draw(); } }, make('option', { value: '', textContent: 'Keep it separate' }), ...fits.map(o => make('option', { value: o.key, textContent: `Same as ${o.name}`, selected: same[c.key] === o.key })));
+      return make('label', { className: 'col' }, make('span', {}, make('b', { textContent: c.name }), make('small', { textContent: `Only in ${[...new Set(c.in.map(i => parts[i].file.name))].join(', ')}` })), pick);
+    }).filter(Boolean) as HTMLElement[];
+    $('match').hidden = !rows.length; $('columns').replaceChildren(...rows); $('num').textContent = rows.length ? '3' : '2';
+  }
+
+  function drawEnd(parts: any[], r: any) {
+    const files = new Set(parts.map(p => p.file)).size, lost = parts.reduce((n, p) => n + p.s.lost, 0), zeros = parts.filter(p => p.s.zeros > 1).map(p => p.file.name), none = !r.total;
+    $('count').textContent = none ? 'There are no rows to combine yet.' : `${parts.length > 1 ? r.counts.map((n: number) => n.toLocaleString('en-IN')).slice(0, 12).join(' + ') + (parts.length > 12 ? ' + …' : '') + ' = ' : ''}${many(r.total, 'row')} from ${many(files, 'file')}, in ${many(r.names.length, 'column')}.`;
+    $('notes').replaceChildren(...[
+      r.tooMany && "That's more rows than one Excel sheet can hold (10,48,576). Take some files out.",
+      lost && `${many(lost, 'formula')} had no saved result, so those cells will be empty. Open that file in Excel, save it and add it again.`,
+      zeros.length && `Every formula in ${[...new Set(zeros)].join(', ')} gives 0. If that looks wrong, open the file in Excel, save it and add it again.`,
+      ...r.mixed.slice(0, 5).map((m: any) => `${m.name} has ${many(m.n, 'proper number or date', 'proper numbers or dates')} and ${m.s.toLocaleString('en-IN')} saved as text. Excel may not add or sort it correctly.`),
+    ].filter(Boolean).map(t => make('p', { textContent: t as string })));
+    $('totals').hidden = !r.totals; $('totals').querySelector('span')!.textContent = `Leave out ${many(r.totals, 'row')} that ${r.totals === 1 ? 'looks like a total' : 'look like totals'}`;
+    const view = document.querySelector<HTMLElement>('.view')!; view.hidden = none;
+    view.querySelector('thead')!.replaceChildren(make('tr', {}, ...r.names.map((n: string) => make('th', { scope: 'col', textContent: n }))));
+    view.querySelector('tbody')!.replaceChildren(...r.preview.map((row: any[]) => make('tr', {}, ...row.map(c => make('td', { textContent: c.text, className: c.num ? 'num' : '' })))));
+    $<HTMLButtonElement>('save').disabled = none || r.tooMany;
+  }
+
+  $('pick').onchange = async e => { const input = e.target as HTMLInputElement, list = [...input.files!]; input.value = ''; await add(list); };
+  $('try').onclick = async () => add((await import('../lib/samples.js')).samples(), false);
+  $('clear').onclick = async () => { await Promise.all(items.map(f => ask('drop', { key: f.key }))); items = []; same = {}; $<HTMLInputElement>('skipTotals').checked = false; $('bad').replaceChildren(); await draw(); $('pick').focus(); };
+  $('addFile').onchange = $('skipTotals').onchange = draw;
+  $('save').onclick = async () => {
+    const button = $<HTMLButtonElement>('save'); button.disabled = true; say('Making your file…');
+    try {
+      const url = URL.createObjectURL(new Blob([await ask('save')], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      make('a', { href: url, download: 'Combined.xlsx' }).click(); setTimeout(() => URL.revokeObjectURL(url), 60000); say('Done. Look for Combined.xlsx in your downloads.');
+    } catch (e) { say((e as Error).message); }
+    button.disabled = false;
+  };
+  // Files can be dropped anywhere on the page.
+  let over = 0;
+  const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files');
+  addEventListener('dragenter', e => { if (hasFiles(e)) { over++; $('drop').classList.add('over'); } });
+  addEventListener('dragleave', e => { if (hasFiles(e) && --over <= 0) { over = 0; $('drop').classList.remove('over'); } });
+  addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+  addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); over = 0; $('drop').classList.remove('over'); add([...e.dataTransfer!.files]); });
+</script>
+<style is:global>
+  #bad p, #notes p { background: #FFF5CC; border-left: 5px solid var(--yellow); border-radius: 0 10px 10px 0; padding: 12px 16px; margin-top: 10px; overflow-wrap: anywhere; } #say { min-height: 1.5em; margin-top: 10px; color: var(--soft); }
+  .file { border-top: 2px solid var(--ink); padding: 10px 0 14px; } .head { display: flex; justify-content: space-between; align-items: center; gap: 16px; } .file h3 { overflow-wrap: anywhere; } .head button { flex: none; }
+  .sheet { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; color: var(--soft); min-height: 44px; } .sheet > label:first-child { color: var(--ink); } .sheet label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; } .sheet input[type=number] { width: 76px; min-height: 40px; }
+  #work input[type=number], #work select { background: #fff; color: var(--ink); border: 1.5px solid #858BA3; border-radius: 9px; padding: 6px 10px; } #work input[type=checkbox] { flex: none; width: 21px; height: 21px; margin: 0; accent-color: var(--blue); }
+  .col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 8px 24px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); } .col b, .col small { display: block; overflow-wrap: anywhere; } .col small { color: var(--soft); font-size: 15px; } .col select { width: 100%; min-height: 48px; }
+  .view table { border-spacing: 0; background: #fff; font-size: 16px; } .view th, .view td { text-align: left; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; padding: 9px 16px; border: 0 solid var(--line); border-width: 0 1px 1px 0; } .view th { background: var(--tile); font-weight: 700; } .view .num { text-align: right; font-variant-numeric: tabular-nums; }
+  @media (max-width: 640px) { .col { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<style>
+  header { padding-block: clamp(20px, 3vw, 40px) clamp(24px, 3vw, 36px); } h1 { font-size: clamp(42px, 6vw, 80px); } header p { font-size: clamp(18px, 1.7vw, 21px); color: var(--soft); margin-top: 16px; max-width: 54ch; }
+  .drop { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; background: var(--yellow); border-radius: 22px; padding: clamp(40px, 6vw, 76px) 20px clamp(26px, 4vw, 48px); outline: 3px dashed transparent; outline-offset: -14px; } .drop.over { outline-color: var(--ink); } .drop.small { padding-block: 24px 14px; }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; } .drop .btn { background: var(--ink); font-size: 21px; min-height: 64px; padding-inline: 38px; cursor: pointer; } .drop .btn:hover { background: var(--blue); } .drop input:focus-visible + .btn { outline: 3px solid var(--blue); outline-offset: 3px; } .or { font-size: 18px; margin-top: 8px; } .drop .plain:hover { color: var(--ink); text-decoration-thickness: 3px; }
+  #work section { margin-top: clamp(32px, 4vw, 48px); } h2 { font-size: clamp(27px, 3vw, 38px); } #files, #columns { margin-top: 16px; } #match > p { color: var(--soft); margin-top: 10px; }
+  #work .end { background: var(--tile); border-radius: 22px; padding: clamp(20px, 3.4vw, 44px); } #count { font-size: 20px; font-weight: 600; margin-top: 12px; } .opts { margin: 14px 0 18px; } .opts label { display: flex; align-items: center; gap: 12px; min-height: 44px; } .view { overflow-x: auto; border-radius: 12px; border: 1px solid var(--line); } .fine { color: var(--soft); font-size: 15px; margin: 10px 0 22px; }
+  .faq { margin-top: clamp(56px, 7vw, 96px); } .faq h2 { margin-bottom: 20px; } .faq > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 6px 36px; padding: 20px 0; border-top: 1px solid var(--line); } .faq p { color: var(--soft); }
+  aside { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 32px; background: var(--ink); color: #fff; border-radius: 22px; padding: clamp(24px, 3.6vw, 44px); margin: 40px 0 12px; } aside p { margin-top: 10px; font-size: 18px; } aside .btn { background: #fff; color: var(--ink); } aside .btn:hover { background: var(--yellow); }
+  @media (max-width: 760px) { .faq > div { grid-template-columns: minmax(0, 1fr); } #save { width: 100%; } }
+</style>

@@ -1,0 +1,29 @@
+---
+import Base from '../layouts/Base.astro';
+// Add a link here when a tool is ready.
+const tools = [
+  ['Combine files', 'Join many Excel or CSV files into one sheet, even if their columns are in a different order.', '/combine-excel-files/'],
+  ['Split a file', 'Make one file for each city, person or month.'],
+  ['Remove repeats', "See what's repeated before anything is deleted."],
+  ['Fix dates and numbers', 'Turn mixed dates and text amounts into proper ones.'],
+  ['Compare two files', "See what's missing, added or changed."],
+  ['Check my file', "Find gaps, repeats and totals that don't add up."],
+];
+const ready = tools.filter(t => t[2]), next = tools.filter(t => !t[2]);
+---
+<Base title="Fix your Excel files without uploading them" description="Free Excel tools that run inside your browser. Combine Excel and CSV files into one sheet. No sign-up, and your files never leave your device.">
+  <header class="wrap"><h1>Fix your Excel files without uploading them</h1><p>Pick a job and choose your files. The work happens inside your browser, so your files never leave your device.</p></header>
+  <div class="wrap">
+    {ready.map(([name, text, href]) => <a class="tool" href={href}><div><h2>{name}</h2><p>{text}</p><span class="btn">Open the tool</span></div>
+      <svg viewBox="0 0 420 250" aria-hidden="true">{[0, 1, 2].map(i => <g class="from" style={`--i:${i}`}><rect x="10" y={10 + i * 82} width="120" height="66" rx="8" /><path d={`M10 ${32 + i * 82}h120M50 ${10 + i * 82}v66M90 ${10 + i * 82}v66M10 ${54 + i * 82}h120`} /><path class="line" d={`M142 ${43 + i * 82}C190 ${43 + i * 82} 190 125 236 125`} /></g>)}<rect x="250" y="20" width="160" height="210" rx="10" /><rect class="top" x="250" y="20" width="160" height="30" rx="10" />{[0, 1, 2, 3, 4, 5].map(i => <path d={`M250 ${50 + i * 30}h160`} />)}<path d="M303 20v210M357 20v210" /></svg></a>)}
+    <section aria-labelledby="next"><h2 id="next">Coming next</h2><ul>{next.map(([name, text]) => <li><h3>{name}</h3><p>{text}</p></li>)}</ul></section>
+  </div>
+</Base>
+<style>
+  header { padding-block: clamp(28px, 5vw, 64px) clamp(28px, 4vw, 48px); } h1 { font-size: clamp(42px, 6.4vw, 88px); max-width: 15ch; } header p { font-size: clamp(18px, 1.7vw, 21px); color: var(--soft); margin-top: 20px; max-width: 56ch; }
+  .tool { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px clamp(28px, 5vw, 72px); align-items: center; background: var(--yellow); border-radius: 22px; padding: clamp(26px, 4vw, 56px); text-decoration: none; } .tool h2 { font-size: clamp(36px, 4.6vw, 62px); } .tool p { font-size: 19px; margin: 14px 0 26px; max-width: 36ch; } .tool .btn { background: var(--ink); } .tool:hover .btn { background: var(--blue); }
+  svg { width: 100%; max-height: 260px; } rect { fill: #fff; } .top { fill: var(--blue); } path { fill: none; stroke: var(--ink); stroke-opacity: .22; stroke-width: 2; } .line { stroke-opacity: 1; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 7 9; }
+  @media (prefers-reduced-motion: no-preference) { .tool:hover .line, .tool:focus-visible .line { animation: go .7s linear infinite; } } @keyframes go { to { stroke-dashoffset: -16; } }
+  section { margin: clamp(48px, 6vw, 80px) 0 24px; } section h2 { font-size: clamp(26px, 3vw, 36px); } ul { list-style: none; margin: 22px 0 0; padding: 0; } li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 2px 28px; padding: 18px 0; border-top: 1px solid var(--line); } li p { color: var(--soft); }
+  @media (max-width: 760px) { .tool, li { grid-template-columns: minmax(0, 1fr); } }
+</style>
